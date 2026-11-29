@@ -7,9 +7,8 @@ Desarrollar un sistema para predecir la cancelación de reservas, comparar los m
 | Parte | Contenido |
 | --- | --- |
 | 1. Notebook de EDA | Explorar los datos, analizar las variables y documentar los problemas detectados y las decisiones de preprocesado. |
-| 2. Notebook de preprocesado | Explicar y comprobar la limpieza, el tratamiento de nulos, la codificación de categorías y el escalado. |
-| 3. Notebook de entrenamiento | Entrenar y comparar los modelos, seleccionar el mejor mediante validación y evaluarlo en test. Mostrar métricas, gráficos y conclusiones. |
-| 4. API y automatización | Organizar el código reutilizable en módulos, automatizar el entrenamiento y crear una API con FastAPI que utilice el modelo guardado para predecir nuevas reservas. |
+| 2. Notebook de preprocesado y entrenamiento (`preprocessing_and_train.ipynb`) | Explicar y comprobar la limpieza y las transformaciones. Integrar el preprocesado con cada modelo en pipelines, comparar mediante validación y evaluar el modelo seleccionado en test. Mostrar métricas, gráficos y conclusiones. |
+| 3. API y automatización | Organizar el código reutilizable en módulos, automatizar el entrenamiento y crear una API con FastAPI que utilice el modelo guardado para predecir nuevas reservas. |
 
 ## Fases del proyecto
 
@@ -20,4 +19,6 @@ Desarrollar un sistema para predecir la cancelación de reservas, comparar los m
 5. **API y automatización:** permitir ejecutar el flujo desde los datos hasta el modelo guardado y ofrecer predicciones mediante `/predict`, con `/health` para comprobar el estado del servicio.
 6. **Entrega:** completar la documentación, recoger resultados y limitaciones, indicar las aportaciones de cada integrante y preparar la demostración.
 
-Los notebooks servirán para explicar y mostrar el trabajo. El código reutilizable permitirá ejecutar el mismo proceso automáticamente y utilizar el modelo desde la API.
+Los notebooks servirán para explicar y mostrar el trabajo. El preprocesado y el entrenamiento compartirán notebook para reutilizar la misma separación de datos y evitar repetir la limpieza. Las matrices transformadas para comprobar el preprocesado no se utilizarán como entrada de la validación cruzada: cada pipeline ajustará sus transformaciones con la parte de entrenamiento de cada partición. Test se reservará para la evaluación final del modelo seleccionado.
+
+Una vez definido el flujo, el código reutilizable se extraerá a módulos para ejecutar el mismo proceso automáticamente y utilizar el modelo desde la API.
