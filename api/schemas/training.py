@@ -13,6 +13,16 @@ class ModelTrainingResult(BaseModel):
     validation_score: float = Field(ge=0, le=1)
 
 
+class TestMetrics(BaseModel):
+    """Métricas del ganador en test, sin intervenir en la selección."""
+
+    accuracy: float = Field(ge=0, le=1)
+    precision: float = Field(ge=0, le=1)
+    recall: float = Field(ge=0, le=1)
+    f1: float = Field(ge=0, le=1)
+    roc_auc: float = Field(ge=0, le=1)
+
+
 class TrainingResponse(BaseModel):
     """Resumen devuelto cuando el entrenamiento y el guardado han terminado."""
 
@@ -22,3 +32,4 @@ class TrainingResponse(BaseModel):
     cv_splits: int = Field(ge=2)
     winner: ModelTrainingResult
     comparison: list[ModelTrainingResult] = Field(min_length=1)
+    test_metrics: TestMetrics

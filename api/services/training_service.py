@@ -27,6 +27,7 @@ class TrainingService:
             comparison=[
                 _to_model_result(result) for result in summary["comparison"]
             ],
+            test_metrics=summary["test_metrics"],
         )
 
 
