@@ -1,1 +1,4 @@
 .venv
+
+# Ejemplos generados por el entrenamiento
+examples/predictions/reserva_*.json

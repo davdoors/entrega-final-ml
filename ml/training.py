@@ -16,6 +16,7 @@ from xgboost import XGBClassifier
 
 from ml.evaluation import evaluate_model, save_evaluation_plots
 from ml.preprocessing import build_preprocessor, filter_training_rows
+from ml.prediction import save_prediction_examples
 
 
 def load_training_data(
@@ -261,13 +262,16 @@ def save_training_artifacts(
 
 
 def run_training(
-    data_path: str | Path, artifacts_dir: str | Path
+    data_path: str | Path,
+    artifacts_dir: str | Path,
+    prediction_examples_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Comparar los cinco algoritmos, evaluar al ganador en test y guardarlo.
 
     La selección utiliza únicamente el accuracy de validación cruzada.
-    Test se utiliza después para medir el rendimiento del ganador y generar
-    su matriz de confusión y curva ROC, sin cambiar la configuración elegida.
+    Antes de evaluar, se retiran 50 reservas de test para ejemplos de predicción.
+    El resto mide el rendimiento del ganador y genera los gráficos, sin cambiar
+    la configuración elegida.
     """
     X_train, X_test, y_train, y_test = load_training_data(data_path)
     trained_models = [
@@ -278,6 +282,10 @@ def run_training(
         train_neural_model(X_train, y_train),
     ]
     pipeline, winner_summary = select_best_model(trained_models)
+    if prediction_examples_dir is None:
+        prediction_examples_dir = Path(__file__).resolve().parent.parent / "examples" / "predictions"
+    original_test_rows = len(X_test)
+    X_test, y_test = save_prediction_examples(X_test, y_test, prediction_examples_dir)
     test_metrics = evaluate_model(pipeline, X_test, y_test)
     plot_paths = save_evaluation_plots(pipeline, X_test, y_test, artifacts_dir)
     summary = {
@@ -285,6 +293,7 @@ def run_training(
         "selection_rule": "highest_mean_validation_accuracy_first_on_tie",
         "comparison": [result for _, result in trained_models],
         "test_rows": len(X_test),
+        "prediction_example_rows": original_test_rows - len(X_test),
         "test_metrics": test_metrics,
         "evaluation_plots": {name: str(path) for name, path in plot_paths.items()},
     }
