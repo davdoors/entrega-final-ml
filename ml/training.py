@@ -89,7 +89,6 @@ def _train_grid_model(
     ]
     summary = {
         "model": model_name,
-        "provisional": True,
         "metric": "accuracy",
         "cv_splits": 5,
         "training_rows": len(X_train),
@@ -158,6 +157,62 @@ def train_boosting_model(
     )
 
 
+def train_neural_model(
+    X_train: pd.DataFrame, y_train: pd.Series
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Comparar las tres pruebas neuronales y reajustar la mejor configuración."""
+    # TensorFlow se carga al entrenar, no al importar o arrancar la API.
+    from ml.neural import NEURAL_EXPERIMENTS, NeuralClassifier, run_neural_experiment
+
+    candidates = []
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    for experiment in NEURAL_EXPERIMENTS:
+        result = run_neural_experiment(
+            X_train, y_train, build_preprocessor(scale_numeric=True), cv,
+            **experiment,
+        )
+        for layers, row in zip(
+            experiment["configurations"], result["results"].to_dict("records")
+        ):
+            candidates.append({
+                "hidden_layers": list(layers),
+                "epochs": experiment["epochs"],
+                "batch_size": experiment["batch_size"],
+                "mean_train_accuracy": float(row["mean_train_score"]),
+                "mean_validation_accuracy": float(row["mean_test_score"]),
+                "std_validation_accuracy": float(row["std_test_score"]),
+            })
+
+    winner = max(candidates, key=lambda row: row["mean_validation_accuracy"])
+    for candidate in candidates:
+        candidate["rank"] = 1 + sum(
+            other["mean_validation_accuracy"] > candidate["mean_validation_accuracy"]
+            for other in candidates
+        )
+    pipeline = Pipeline([
+        ("preprocessor", build_preprocessor(scale_numeric=True)),
+        ("model", NeuralClassifier(
+            hidden_layers=tuple(winner["hidden_layers"]),
+            epochs=winner["epochs"], batch_size=winner["batch_size"],
+        )),
+    ])
+    pipeline.fit(X_train, y_train)
+    summary = {
+        "model": "neural_network",
+        "metric": "accuracy",
+        "cv_splits": cv.n_splits,
+        "training_rows": len(X_train),
+        "best_params": {
+            "hidden_layers": str(tuple(winner["hidden_layers"])),
+            "epochs": winner["epochs"],
+            "batch_size": winner["batch_size"],
+        },
+        "best_validation_accuracy": winner["mean_validation_accuracy"],
+        "candidates": candidates,
+    }
+    return pipeline, summary
+
+
 def select_best_model(
     trained_models: list[tuple[Pipeline, dict[str, Any]]],
 ) -> tuple[Pipeline, dict[str, Any]]:
@@ -213,8 +268,7 @@ def run_training(
     decisión, Random Forest, Gradient Boosting y una red neuronal Keras;
     seleccionar el ganador mediante validación y evaluarlo en test.
 
-    TODO: incorporar la red neuronal Keras y la evaluación final en test. Hasta completar los cinco modelos, la
-    comparación incluye únicamente los candidatos implementados.
+    TODO: incorporar la evaluación final del ganador en test.
     """
     X_train, _, y_train, _ = load_training_data(data_path)
     trained_models = [
@@ -222,6 +276,7 @@ def run_training(
         train_tree_model(X_train, y_train),
         train_forest_model(X_train, y_train),
         train_boosting_model(X_train, y_train),
+        train_neural_model(X_train, y_train),
     ]
     pipeline, winner_summary = select_best_model(trained_models)
     summary = {
