@@ -14,6 +14,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
 
+from ml.evaluation import evaluate_model, save_evaluation_plots
 from ml.preprocessing import build_preprocessor, filter_training_rows
 
 
@@ -262,15 +263,13 @@ def save_training_artifacts(
 def run_training(
     data_path: str | Path, artifacts_dir: str | Path
 ) -> dict[str, Any]:
-    """Entrenar los candidatos, seleccionar por validación y guardar el ganador.
+    """Comparar los cinco algoritmos, evaluar al ganador en test y guardarlo.
 
-    El flujo de la entrega requiere comparar regresión logística, árbol de
-    decisión, Random Forest, Gradient Boosting y una red neuronal Keras;
-    seleccionar el ganador mediante validación y evaluarlo en test.
-
-    TODO: incorporar la evaluación final del ganador en test.
+    La selección utiliza únicamente el accuracy de validación cruzada.
+    Test se utiliza después para medir el rendimiento del ganador y generar
+    su matriz de confusión y curva ROC, sin cambiar la configuración elegida.
     """
-    X_train, _, y_train, _ = load_training_data(data_path)
+    X_train, X_test, y_train, y_test = load_training_data(data_path)
     trained_models = [
         train_logistic_model(X_train, y_train),
         train_tree_model(X_train, y_train),
@@ -279,12 +278,18 @@ def run_training(
         train_neural_model(X_train, y_train),
     ]
     pipeline, winner_summary = select_best_model(trained_models)
+    test_metrics = evaluate_model(pipeline, X_test, y_test)
+    plot_paths = save_evaluation_plots(pipeline, X_test, y_test, artifacts_dir)
     summary = {
         **winner_summary,
         "selection_rule": "highest_mean_validation_accuracy_first_on_tie",
         "comparison": [result for _, result in trained_models],
+        "test_rows": len(X_test),
+        "test_metrics": test_metrics,
+        "evaluation_plots": {name: str(path) for name, path in plot_paths.items()},
     }
     paths = save_training_artifacts(pipeline, summary, artifacts_dir)
+    paths.update(plot_paths)
 
     # Las rutas se convierten a texto para poder incluirlas en la respuesta HTTP.
     return {
