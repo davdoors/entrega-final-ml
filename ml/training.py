@@ -6,10 +6,13 @@ from typing import Any
 
 import joblib
 import pandas as pd
+from sklearn.base import BaseEstimator
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeClassifier
+from xgboost import XGBClassifier
 
 from ml.preprocessing import build_preprocessor, filter_training_rows
 
@@ -46,72 +49,24 @@ def load_training_data(
     return X_train, X_test, y_train, y_test
 
 
-def train_logistic_model(
-    X_train: pd.DataFrame, y_train: pd.Series
+def _train_grid_model(
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    model: BaseEstimator,
+    model_name: str,
+    param_grid: dict[str, list[Any]],
+    scale_numeric: bool,
 ) -> tuple[Pipeline, dict[str, Any]]:
-    """Ajustar regresión logística como candidato para la comparación de modelos.
-
-    Cada partición ajusta su propio preprocesamiento. La mejor configuración
-    se vuelve a entrenar con todo el conjunto recibido, sin utilizar test.
-    """
+    """Ajustar un candidato con preprocesamiento dentro de cada partición."""
     pipeline = Pipeline(
         steps=[
-            ("preprocessor", build_preprocessor(scale_numeric=True)),
-            ("model", LogisticRegression(max_iter=2000, random_state=42)),
-        ]
-    )
-
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-    search = GridSearchCV(
-        estimator=pipeline,
-        param_grid={"model__C": [0.1, 1, 10]},
-        scoring="accuracy",
-        cv=cv,
-        n_jobs=-1,
-        return_train_score=True,
-        refit=True,
-    )
-    search.fit(X_train, y_train)
-
-    # Usar tipos de Python para poder guardar el resumen como JSON después.
-    results = search.cv_results_
-    candidates = [
-        {
-            "C": float(params["model__C"]),
-            "mean_train_accuracy": float(results["mean_train_score"][index]),
-            "mean_validation_accuracy": float(results["mean_test_score"][index]),
-            "std_validation_accuracy": float(results["std_test_score"][index]),
-            "rank": int(results["rank_test_score"][index]),
-        }
-        for index, params in enumerate(results["params"])
-    ]
-    summary = {
-        "model": "logistic_regression",
-        "provisional": True,
-        "metric": "accuracy",
-        "cv_splits": cv.n_splits,
-        "training_rows": len(X_train),
-        "best_params": {"model__C": float(search.best_params_["model__C"])},
-        "best_validation_accuracy": float(search.best_score_),
-        "candidates": candidates,
-    }
-
-    return search.best_estimator_, summary
-
-
-def train_tree_model(
-    X_train: pd.DataFrame, y_train: pd.Series
-) -> tuple[Pipeline, dict[str, Any]]:
-    """Ajustar el árbol con las profundidades y la validación del notebook."""
-    pipeline = Pipeline(
-        steps=[
-            ("preprocessor", build_preprocessor(scale_numeric=False)),
-            ("model", DecisionTreeClassifier(random_state=42)),
+            ("preprocessor", build_preprocessor(scale_numeric=scale_numeric)),
+            ("model", model),
         ]
     )
     search = GridSearchCV(
         estimator=pipeline,
-        param_grid={"model__max_depth": [1, 3, 5, 10, None]},
+        param_grid=param_grid,
         scoring="accuracy",
         cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
         n_jobs=-1,
@@ -120,10 +75,11 @@ def train_tree_model(
     )
     search.fit(X_train, y_train)
 
+    # Conservar todas las configuraciones en tipos compatibles con JSON.
     results = search.cv_results_
     candidates = [
         {
-            "max_depth": params["model__max_depth"],
+            **{name.removeprefix("model__"): value for name, value in params.items()},
             "mean_train_accuracy": float(results["mean_train_score"][index]),
             "mean_validation_accuracy": float(results["mean_test_score"][index]),
             "std_validation_accuracy": float(results["std_test_score"][index]),
@@ -132,7 +88,7 @@ def train_tree_model(
         for index, params in enumerate(results["params"])
     ]
     summary = {
-        "model": "decision_tree",
+        "model": model_name,
         "provisional": True,
         "metric": "accuracy",
         "cv_splits": 5,
@@ -142,6 +98,64 @@ def train_tree_model(
         "candidates": candidates,
     }
     return search.best_estimator_, summary
+
+
+def train_logistic_model(
+    X_train: pd.DataFrame, y_train: pd.Series
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Ajustar regresión logística con los valores de C del notebook."""
+    return _train_grid_model(
+        X_train, y_train,
+        model=LogisticRegression(max_iter=2000, random_state=42),
+        model_name="logistic_regression",
+        param_grid={"model__C": [0.1, 1, 10]},
+        scale_numeric=True,
+    )
+
+
+def train_tree_model(
+    X_train: pd.DataFrame, y_train: pd.Series
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Ajustar el árbol con las profundidades del notebook."""
+    return _train_grid_model(
+        X_train, y_train,
+        model=DecisionTreeClassifier(random_state=42),
+        model_name="decision_tree",
+        param_grid={"model__max_depth": [1, 3, 5, 10, None]},
+        scale_numeric=False,
+    )
+
+
+def train_forest_model(
+    X_train: pd.DataFrame, y_train: pd.Series
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Comparar profundidad y mínimo por hoja con 100 árboles, como en el notebook."""
+    return _train_grid_model(
+        X_train, y_train,
+        model=RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=1),
+        model_name="random_forest",
+        param_grid={
+            "model__max_depth": [20, None],
+            "model__min_samples_leaf": [1, 5, 10],
+        },
+        scale_numeric=False,
+    )
+
+
+def train_boosting_model(
+    X_train: pd.DataFrame, y_train: pd.Series
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Comparar XGBoost con las cantidades de árboles y profundidades del notebook."""
+    return _train_grid_model(
+        X_train, y_train,
+        model=XGBClassifier(
+            objective="binary:logistic", learning_rate=0.1,
+            tree_method="hist", random_state=42, n_jobs=1,
+        ),
+        model_name="xgboost",
+        param_grid={"model__n_estimators": [100, 200], "model__max_depth": [3, 6]},
+        scale_numeric=False,
+    )
 
 
 def select_best_model(
@@ -199,14 +213,15 @@ def run_training(
     decisión, Random Forest, Gradient Boosting y una red neuronal Keras;
     seleccionar el ganador mediante validación y evaluarlo en test.
 
-    TODO: incorporar Random Forest, Gradient Boosting, la red neuronal Keras
-    y la evaluación final en test. Hasta completar los cinco modelos, la
+    TODO: incorporar la red neuronal Keras y la evaluación final en test. Hasta completar los cinco modelos, la
     comparación incluye únicamente los candidatos implementados.
     """
     X_train, _, y_train, _ = load_training_data(data_path)
     trained_models = [
         train_logistic_model(X_train, y_train),
         train_tree_model(X_train, y_train),
+        train_forest_model(X_train, y_train),
+        train_boosting_model(X_train, y_train),
     ]
     pipeline, winner_summary = select_best_model(trained_models)
     summary = {
