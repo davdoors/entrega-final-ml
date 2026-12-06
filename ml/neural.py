@@ -1,5 +1,7 @@
 """Construcción y validación de redes Keras para comparar cancelaciones."""
 
+import logging
+
 import numpy as np
 import pandas as pd
 from scipy import sparse
@@ -8,12 +10,27 @@ from sklearn.metrics import accuracy_score
 from tensorflow import keras
 
 
-# Misma configuración de las tres pruebas del notebook.
-NEURAL_EXPERIMENTS = [
-    {"configurations": [(16,), (32,)], "epochs": 20, "batch_size": 256},
-    {"configurations": [(32, 16), (32, 32)], "epochs": 20, "batch_size": 32},
-    {"configurations": [(32,), (64,)], "epochs": 200, "batch_size": 256},
-]
+logger = logging.getLogger(__name__)
+
+# Configuración seleccionada mediante los experimentos del notebook.
+NEURAL_CONFIG = {"hidden_layers": (32, 32), "epochs": 20, "batch_size": 32}
+
+
+class TrainingProgressLogger(keras.callbacks.Callback):
+    """Mostrar avance por época sin llenar la terminal con cada lote."""
+
+    def __init__(self, context):
+        super().__init__()
+        self.context = context
+
+    def on_epoch_end(self, epoch, logs=None):
+        current = epoch + 1
+        total = self.params.get("epochs")
+        if current == 1 or current % 5 == 0 or current == total:
+            metrics = ", ".join(
+                f"{name}={value:.4f}" for name, value in (logs or {}).items()
+            )
+            logger.info("%s | época %s/%s | %s", self.context, current, total, metrics)
 
 
 def build_neural_model(input_size, hidden_layers):
@@ -48,6 +65,8 @@ def run_neural_experiment(
         for fold, (train_indices, validation_indices) in enumerate(
             cv.split(X, y), start=1
         ):
+            context = f"Red {hidden_layers}, partición {fold}/{cv.get_n_splits()}"
+            logger.info("%s: ajuste del preprocesador y entrenamiento.", context)
             keras.backend.clear_session()
             keras.utils.set_random_seed(42 + fold)
 
@@ -67,6 +86,7 @@ def run_neural_experiment(
                 X_fold_train, y_fold_train,
                 validation_data=(X_fold_validation, y_fold_validation),
                 epochs=epochs, batch_size=batch_size, verbose=0,
+                callbacks=[TrainingProgressLogger(context)],
             ).history
 
             for epoch in range(epochs):
@@ -93,9 +113,9 @@ def run_neural_experiment(
                 "Entrenamiento": accuracy_score(y_fold_train, train_predictions),
                 "Validación": accuracy_score(y_fold_validation, validation_predictions),
             })
-            print(
-                f"Capas {hidden_layers}, partición {fold}: "
-                f"accuracy de validación {fold_scores[-1]['Validación']:.4f}"
+            logger.info(
+                "%s terminada: accuracy de validación %.4f.",
+                context, fold_scores[-1]["Validación"],
             )
 
     fold_results = pd.DataFrame(fold_scores)
@@ -136,6 +156,10 @@ class NeuralClassifier(ClassifierMixin, BaseEstimator):
         self.batch_size = batch_size
 
     def fit(self, X, y):
+        logger.info(
+            "Red neuronal: reajuste con todo entrenamiento; capas %s, %s épocas, lotes de %s.",
+            self.hidden_layers, self.epochs, self.batch_size,
+        )
         keras.backend.clear_session()
         keras.utils.set_random_seed(42)
         X = neural_input(X)
@@ -143,9 +167,11 @@ class NeuralClassifier(ClassifierMixin, BaseEstimator):
         self.model_.fit(
             X, np.asarray(y, dtype=np.float32),
             epochs=self.epochs, batch_size=self.batch_size, verbose=0,
+            callbacks=[TrainingProgressLogger("Red neuronal, reajuste final")],
         )
         self.classes_ = np.array([0, 1])
         self.n_features_in_ = X.shape[1]
+        logger.info("Red neuronal: reajuste final terminado.")
         return self
 
     def predict_proba(self, X):

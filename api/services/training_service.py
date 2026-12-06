@@ -1,10 +1,14 @@
 """Conexión entre el flujo de entrenamiento y la respuesta de la API."""
 
+import logging
 from pathlib import Path
 from typing import Any
 
 from api.schemas.training import ModelTrainingResult, TrainingResponse
 from ml.training import run_training
+
+
+logger = logging.getLogger(__name__)
 
 
 class TrainingService:
@@ -16,7 +20,12 @@ class TrainingService:
 
     def train(self) -> TrainingResponse:
         """Entrenar, guardar y preparar el resumen público de los resultados."""
-        summary = run_training(self._data_path, self._artifacts_dir)
+        logger.info("Petición /train recibida; el progreso se mostrará en esta terminal.")
+        try:
+            summary = run_training(self._data_path, self._artifacts_dir)
+        except Exception:
+            logger.exception("El entrenamiento ha fallado; no se devolverá una respuesta de éxito.")
+            raise
 
         return TrainingResponse(
             status="completed",

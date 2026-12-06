@@ -2,3 +2,6 @@
 
 # Ejemplos generados por el entrenamiento
 examples/predictions/reserva_*.json
+
+# Modelo generado por el entrenamiento (se conserva en disco)
+artifacts/model.joblib

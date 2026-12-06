@@ -1,60 +1,72 @@
 {
-  "model": "decision_tree",
-  "provisional": true,
+  "model": "random_forest",
   "metric": "accuracy",
   "cv_splits": 5,
   "training_rows": 95364,
   "best_params": {
-    "model__max_depth": null
+    "model__max_depth": null,
+    "model__min_samples_leaf": 1
   },
-  "best_validation_accuracy": 0.8583742221690102,
+  "best_validation_accuracy": 0.892884111011842,
   "candidates": [
     {
-      "max_depth": 1,
-      "mean_train_accuracy": 0.7505662525564606,
-      "mean_validation_accuracy": 0.7505662696696584,
-      "std_validation_accuracy": 0.0016844201581022041,
-      "rank": 5
-    },
-    {
-      "max_depth": 3,
-      "mean_train_accuracy": 0.7583705615813873,
-      "mean_validation_accuracy": 0.7582945790537381,
-      "std_validation_accuracy": 0.004065792328056783,
-      "rank": 4
-    },
-    {
-      "max_depth": 5,
-      "mean_train_accuracy": 0.8022340729333146,
-      "mean_validation_accuracy": 0.8021475826100144,
-      "std_validation_accuracy": 0.0029588184436396656,
-      "rank": 3
-    },
-    {
-      "max_depth": 10,
-      "mean_train_accuracy": 0.8569900608765975,
-      "mean_validation_accuracy": 0.8514953381823,
-      "std_validation_accuracy": 0.0033705000156611727,
+      "max_depth": 20,
+      "min_samples_leaf": 1,
+      "mean_train_accuracy": 0.9097536813189595,
+      "mean_validation_accuracy": 0.8767983954794666,
+      "std_validation_accuracy": 0.0029438198077914165,
       "rank": 2
     },
     {
+      "max_depth": 20,
+      "min_samples_leaf": 5,
+      "mean_train_accuracy": 0.8788195776482702,
+      "mean_validation_accuracy": 0.8679795683891316,
+      "std_validation_accuracy": 0.0036976104542666283,
+      "rank": 5
+    },
+    {
+      "max_depth": 20,
+      "min_samples_leaf": 10,
+      "mean_train_accuracy": 0.8700059774245773,
+      "mean_validation_accuracy": 0.8629567128960896,
+      "std_validation_accuracy": 0.003392731431880513,
+      "rank": 6
+    },
+    {
       "max_depth": null,
-      "mean_train_accuracy": 0.9965448179020309,
-      "mean_validation_accuracy": 0.8583742221690102,
-      "std_validation_accuracy": 0.0007897514296980421,
+      "min_samples_leaf": 1,
+      "mean_train_accuracy": 0.9965395748539846,
+      "mean_validation_accuracy": 0.892884111011842,
+      "std_validation_accuracy": 0.0020455165606258394,
       "rank": 1
+    },
+    {
+      "max_depth": null,
+      "min_samples_leaf": 5,
+      "mean_train_accuracy": 0.8948922004505506,
+      "mean_validation_accuracy": 0.8749633225461553,
+      "std_validation_accuracy": 0.003169492585328136,
+      "rank": 3
+    },
+    {
+      "max_depth": null,
+      "min_samples_leaf": 10,
+      "mean_train_accuracy": 0.8789742478577096,
+      "mean_validation_accuracy": 0.8682836703303838,
+      "std_validation_accuracy": 0.0034165462235764238,
+      "rank": 4
     }
   ],
   "selection_rule": "highest_mean_validation_accuracy_first_on_tie",
   "comparison": [
     {
       "model": "logistic_regression",
-      "provisional": true,
       "metric": "accuracy",
       "cv_splits": 5,
       "training_rows": 95364,
       "best_params": {
-        "model__C": 10.0
+        "model__C": 10
       },
       "best_validation_accuracy": 0.831561193974968,
       "candidates": [
@@ -66,14 +78,14 @@
           "rank": 3
         },
         {
-          "C": 1.0,
+          "C": 1,
           "mean_train_accuracy": 0.8328562159496746,
           "mean_validation_accuracy": 0.8313724471317725,
           "std_validation_accuracy": 0.0026920475611026816,
           "rank": 2
         },
         {
-          "C": 10.0,
+          "C": 10,
           "mean_train_accuracy": 0.8330659392803625,
           "mean_validation_accuracy": 0.831561193974968,
           "std_validation_accuracy": 0.0023379786180235456,
@@ -83,7 +95,6 @@
     },
     {
       "model": "decision_tree",
-      "provisional": true,
       "metric": "accuracy",
       "cv_splits": 5,
       "training_rows": 95364,
@@ -128,6 +139,152 @@
           "rank": 1
         }
       ]
+    },
+    {
+      "model": "random_forest",
+      "metric": "accuracy",
+      "cv_splits": 5,
+      "training_rows": 95364,
+      "best_params": {
+        "model__max_depth": null,
+        "model__min_samples_leaf": 1
+      },
+      "best_validation_accuracy": 0.892884111011842,
+      "candidates": [
+        {
+          "max_depth": 20,
+          "min_samples_leaf": 1,
+          "mean_train_accuracy": 0.9097536813189595,
+          "mean_validation_accuracy": 0.8767983954794666,
+          "std_validation_accuracy": 0.0029438198077914165,
+          "rank": 2
+        },
+        {
+          "max_depth": 20,
+          "min_samples_leaf": 5,
+          "mean_train_accuracy": 0.8788195776482702,
+          "mean_validation_accuracy": 0.8679795683891316,
+          "std_validation_accuracy": 0.0036976104542666283,
+          "rank": 5
+        },
+        {
+          "max_depth": 20,
+          "min_samples_leaf": 10,
+          "mean_train_accuracy": 0.8700059774245773,
+          "mean_validation_accuracy": 0.8629567128960896,
+          "std_validation_accuracy": 0.003392731431880513,
+          "rank": 6
+        },
+        {
+          "max_depth": null,
+          "min_samples_leaf": 1,
+          "mean_train_accuracy": 0.9965395748539846,
+          "mean_validation_accuracy": 0.892884111011842,
+          "std_validation_accuracy": 0.0020455165606258394,
+          "rank": 1
+        },
+        {
+          "max_depth": null,
+          "min_samples_leaf": 5,
+          "mean_train_accuracy": 0.8948922004505506,
+          "mean_validation_accuracy": 0.8749633225461553,
+          "std_validation_accuracy": 0.003169492585328136,
+          "rank": 3
+        },
+        {
+          "max_depth": null,
+          "min_samples_leaf": 10,
+          "mean_train_accuracy": 0.8789742478577096,
+          "mean_validation_accuracy": 0.8682836703303838,
+          "std_validation_accuracy": 0.0034165462235764238,
+          "rank": 4
+        }
+      ]
+    },
+    {
+      "model": "xgboost",
+      "metric": "accuracy",
+      "cv_splits": 5,
+      "training_rows": 95364,
+      "best_params": {
+        "model__max_depth": 6,
+        "model__n_estimators": 200
+      },
+      "best_validation_accuracy": 0.8773751319330497,
+      "candidates": [
+        {
+          "max_depth": 3,
+          "n_estimators": 100,
+          "mean_train_accuracy": 0.8539726744759735,
+          "mean_validation_accuracy": 0.8530158429402469,
+          "std_validation_accuracy": 0.0033451523887658577,
+          "rank": 4
+        },
+        {
+          "max_depth": 3,
+          "n_estimators": 200,
+          "mean_train_accuracy": 0.8630195881213775,
+          "mean_validation_accuracy": 0.8613733018705595,
+          "std_validation_accuracy": 0.0035249000114172023,
+          "rank": 3
+        },
+        {
+          "max_depth": 6,
+          "n_estimators": 100,
+          "mean_train_accuracy": 0.8761377484874057,
+          "mean_validation_accuracy": 0.8704123305873196,
+          "std_validation_accuracy": 0.003069191083162473,
+          "rank": 2
+        },
+        {
+          "max_depth": 6,
+          "n_estimators": 200,
+          "mean_train_accuracy": 0.8867523382405734,
+          "mean_validation_accuracy": 0.8773751319330497,
+          "std_validation_accuracy": 0.0035002931390851143,
+          "rank": 1
+        }
+      ]
+    },
+    {
+      "model": "neural_network",
+      "configuration_source": "selected_in_notebook",
+      "metric": "accuracy",
+      "cv_splits": 5,
+      "training_rows": 95364,
+      "best_params": {
+        "hidden_layers": "(32, 32)",
+        "epochs": 20,
+        "batch_size": 32
+      },
+      "best_validation_accuracy": 0.8729080540343583,
+      "candidates": [
+        {
+          "hidden_layers": [
+            32,
+            32
+          ],
+          "epochs": 20,
+          "batch_size": 32,
+          "mean_train_accuracy": 0.8934320149199712,
+          "mean_validation_accuracy": 0.8729080540343583,
+          "std_validation_accuracy": 0.0037415236268203466,
+          "rank": 1
+        }
+      ]
     }
-  ]
+  ],
+  "test_rows": 23828,
+  "prediction_example_rows": 50,
+  "test_metrics": {
+    "accuracy": 0.8956689608863522,
+    "precision": 0.8896678966789668,
+    "recall": 0.8198821128995692,
+    "f1": 0.8533506370929684,
+    "roc_auc": 0.9599482658383786
+  },
+  "evaluation_plots": {
+    "confusion_matrix": "/Users/david.dorado/Documents/05-Estudio/01-Pontia/05 - Machine lerning & Deep learning/Entrega final/artifacts/confusion_matrix.png",
+    "roc_curve": "/Users/david.dorado/Documents/05-Estudio/01-Pontia/05 - Machine lerning & Deep learning/Entrega final/artifacts/roc_curve.png"
+  }
 }

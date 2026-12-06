@@ -1,7 +1,9 @@
 """Carga de datos y entrenamiento de modelos de cancelación de reservas."""
 
 import json
+import logging
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import joblib
@@ -9,7 +11,7 @@ import pandas as pd
 from sklearn.base import BaseEstimator
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.model_selection import GridSearchCV, ParameterGrid, StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
@@ -17,6 +19,9 @@ from xgboost import XGBClassifier
 from ml.evaluation import evaluate_model, save_evaluation_plots
 from ml.preprocessing import build_preprocessor, filter_training_rows
 from ml.prediction import save_prediction_examples
+
+
+logger = logging.getLogger(__name__)
 
 
 def load_training_data(
@@ -29,6 +34,7 @@ def load_training_data(
     transformaciones dentro de cada partición de entrenamiento.
     """
     data = pd.read_csv(data_path)
+    logger.info("Dataset cargado: %s reservas y %s columnas.", *data.shape)
 
     # Separar la respuesta y excluir los campos que revelan el resultado.
     X = data.drop(
@@ -46,7 +52,13 @@ def load_training_data(
     )
 
     # Eliminar registros anómalos únicamente del entrenamiento.
+    original_train_rows = len(X_train)
     X_train, y_train = filter_training_rows(X_train, y_train)
+    logger.info(
+        "Separación preparada: %s reservas de entrenamiento, %s de test inicial; "
+        "%s registros descartados solo de entrenamiento.",
+        len(X_train), len(X_test), original_train_rows - len(X_train),
+    )
 
     return X_train, X_test, y_train, y_test
 
@@ -66,6 +78,11 @@ def _train_grid_model(
             ("model", model),
         ]
     )
+    logger.info(
+        "%s: preprocesamiento dentro de cada partición; %s configuraciones, "
+        "5 particiones y %s ajustes de validación, más el reajuste final.",
+        model_name, len(ParameterGrid(param_grid)), len(ParameterGrid(param_grid)) * 5,
+    )
     search = GridSearchCV(
         estimator=pipeline,
         param_grid=param_grid,
@@ -74,6 +91,7 @@ def _train_grid_model(
         n_jobs=-1,
         return_train_score=True,
         refit=True,
+        verbose=2,
     )
     search.fit(X_train, y_train)
 
@@ -162,55 +180,53 @@ def train_boosting_model(
 def train_neural_model(
     X_train: pd.DataFrame, y_train: pd.Series
 ) -> tuple[Pipeline, dict[str, Any]]:
-    """Comparar las tres pruebas neuronales y reajustar la mejor configuración."""
+    """Validar la configuración neuronal elegida en el notebook y reajustarla."""
     # TensorFlow se carga al entrenar, no al importar o arrancar la API.
-    from ml.neural import NEURAL_EXPERIMENTS, NeuralClassifier, run_neural_experiment
+    from ml.neural import NEURAL_CONFIG, NeuralClassifier, run_neural_experiment
 
-    candidates = []
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-    for experiment in NEURAL_EXPERIMENTS:
-        result = run_neural_experiment(
-            X_train, y_train, build_preprocessor(scale_numeric=True), cv,
-            **experiment,
-        )
-        for layers, row in zip(
-            experiment["configurations"], result["results"].to_dict("records")
-        ):
-            candidates.append({
-                "hidden_layers": list(layers),
-                "epochs": experiment["epochs"],
-                "batch_size": experiment["batch_size"],
-                "mean_train_accuracy": float(row["mean_train_score"]),
-                "mean_validation_accuracy": float(row["mean_test_score"]),
-                "std_validation_accuracy": float(row["std_test_score"]),
-            })
-
-    winner = max(candidates, key=lambda row: row["mean_validation_accuracy"])
-    for candidate in candidates:
-        candidate["rank"] = 1 + sum(
-            other["mean_validation_accuracy"] > candidate["mean_validation_accuracy"]
-            for other in candidates
-        )
+    layers = NEURAL_CONFIG["hidden_layers"]
+    epochs = NEURAL_CONFIG["epochs"]
+    batch_size = NEURAL_CONFIG["batch_size"]
+    logger.info(
+        "Red elegida en el notebook: capas %s, %s épocas y lotes de %s. "
+        "Validación con %s particiones; no se repiten los experimentos descartados.",
+        layers, epochs, batch_size, cv.n_splits,
+    )
+    result = run_neural_experiment(
+        X_train, y_train, build_preprocessor(scale_numeric=True), cv,
+        configurations=[layers], epochs=epochs, batch_size=batch_size,
+    )
+    row = result["results"].iloc[0]
+    candidate = {
+        "hidden_layers": list(layers),
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "mean_train_accuracy": float(row["mean_train_score"]),
+        "mean_validation_accuracy": float(row["mean_test_score"]),
+        "std_validation_accuracy": float(row["std_test_score"]),
+        "rank": 1,
+    }
     pipeline = Pipeline([
         ("preprocessor", build_preprocessor(scale_numeric=True)),
         ("model", NeuralClassifier(
-            hidden_layers=tuple(winner["hidden_layers"]),
-            epochs=winner["epochs"], batch_size=winner["batch_size"],
+            hidden_layers=layers, epochs=epochs, batch_size=batch_size,
         )),
     ])
     pipeline.fit(X_train, y_train)
     summary = {
         "model": "neural_network",
+        "configuration_source": "selected_in_notebook",
         "metric": "accuracy",
         "cv_splits": cv.n_splits,
         "training_rows": len(X_train),
         "best_params": {
-            "hidden_layers": str(tuple(winner["hidden_layers"])),
-            "epochs": winner["epochs"],
-            "batch_size": winner["batch_size"],
+            "hidden_layers": str(layers),
+            "epochs": epochs,
+            "batch_size": batch_size,
         },
-        "best_validation_accuracy": winner["mean_validation_accuracy"],
-        "candidates": candidates,
+        "best_validation_accuracy": candidate["mean_validation_accuracy"],
+        "candidates": [candidate],
     }
     return pipeline, summary
 
@@ -273,20 +289,42 @@ def run_training(
     El resto mide el rendimiento del ganador y genera los gráficos, sin cambiar
     la configuración elegida.
     """
+    started_at = perf_counter()
+    logger.info("[1/7] Inicio de entrenamiento: carga, separación y limpieza de datos.")
     X_train, X_test, y_train, y_test = load_training_data(data_path)
-    trained_models = [
-        train_logistic_model(X_train, y_train),
-        train_tree_model(X_train, y_train),
-        train_forest_model(X_train, y_train),
-        train_boosting_model(X_train, y_train),
-        train_neural_model(X_train, y_train),
+    trainers = [
+        ("Regresión logística", train_logistic_model),
+        ("Árbol de decisión", train_tree_model),
+        ("Random Forest", train_forest_model),
+        ("XGBoost", train_boosting_model),
+        ("Red neuronal Keras", train_neural_model),
     ]
+    trained_models = []
+    logger.info("[2/7] Entrenamiento y validación de los cinco algoritmos.")
+    for position, (name, trainer) in enumerate(trainers, start=1):
+        model_started_at = perf_counter()
+        logger.info("Modelo %s/%s: inicio de %s.", position, len(trainers), name)
+        fitted, result = trainer(X_train, y_train)
+        trained_models.append((fitted, result))
+        logger.info(
+            "Modelo %s/%s: %s terminado en %.1f s; accuracy de validación %.4f.",
+            position, len(trainers), name, perf_counter() - model_started_at,
+            result["best_validation_accuracy"],
+        )
     pipeline, winner_summary = select_best_model(trained_models)
+    logger.info(
+        "[3/7] Ganador por validación: %s; accuracy %.4f.",
+        winner_summary["model"], winner_summary["best_validation_accuracy"],
+    )
     if prediction_examples_dir is None:
         prediction_examples_dir = Path(__file__).resolve().parent.parent / "examples" / "predictions"
     original_test_rows = len(X_test)
+    logger.info("[4/7] Extracción de 50 reservas para ejemplos de predicción.")
     X_test, y_test = save_prediction_examples(X_test, y_test, prediction_examples_dir)
+    logger.info("[5/7] Evaluación del ganador en las %s reservas restantes de test.", len(X_test))
     test_metrics = evaluate_model(pipeline, X_test, y_test)
+    logger.info("Métricas de test: %s.", test_metrics)
+    logger.info("[6/7] Generación de la matriz de confusión y la curva ROC.")
     plot_paths = save_evaluation_plots(pipeline, X_test, y_test, artifacts_dir)
     summary = {
         **winner_summary,
@@ -297,8 +335,10 @@ def run_training(
         "test_metrics": test_metrics,
         "evaluation_plots": {name: str(path) for name, path in plot_paths.items()},
     }
+    logger.info("[7/7] Guardado del modelo y los resultados en %s.", artifacts_dir)
     paths = save_training_artifacts(pipeline, summary, artifacts_dir)
     paths.update(plot_paths)
+    logger.info("Flujo completo terminado en %.1f s. Modelo disponible para /predict.", perf_counter() - started_at)
 
     # Las rutas se convierten a texto para poder incluirlas en la respuesta HTTP.
     return {

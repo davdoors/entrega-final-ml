@@ -1,0 +1,37 @@
+[project]
+name = "hotel-booking-cancellation"
+version = "0.1.0"
+description = "Comparación de modelos y API de predicción de cancelaciones de reservas"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+authors = [
+    { name = "David Dorado" },
+    { name = "David Blanco" },
+]
+dependencies = [
+    "fastapi==0.165.2",
+    "joblib==1.6.0",
+    "keras==3.15.1",
+    "matplotlib==3.11.2",
+    "numpy==2.5.5",
+    "pandas==3.1.1",
+    "pydantic==2.14.4",
+    "scikit-learn==1.9.1",
+    "scipy==1.18.1",
+    "tensorflow==2.21.0",
+    "uvicorn==0.55.0",
+    "xgboost==3.4.1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx==0.29.0",
+    "ipykernel==7.4.0",
+    "ipython==9.18.1",
+    "nbformat==5.11.1",
+    "plotly==7.2.0",
+    "seaborn==0.13.2",
+]
+
+[tool.uv]
+package = false
